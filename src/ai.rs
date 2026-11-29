@@ -220,7 +220,7 @@ impl Ai {
             node.search_depth = key.turns;
             return value;
         }
-
+        let orig_a = a;
         let mut value = i32::MIN;
         // TODO: use children.enumerate to save bext move? (or save ordering)
         let mut best_child = None;
@@ -245,7 +245,7 @@ impl Ai {
         if value < b {
             node.upper_bound = value;
         }
-        if value > a {
+        if value > orig_a {
             node.lower_bound = value;
         }
         node.search_depth = max_depth;
@@ -573,5 +573,37 @@ mod tests {
         };
         let node = new_node(&key);
         println!("{node:?}");
+    }
+
+    fn naive_negamax(key: NodeKey, max_depth: i32) -> i32 {
+        let node = new_node(&key);
+        if node.search_depth >= max_depth {
+            return node.lower_bound;
+        }
+        if key.turns >= max_depth {
+            let sign = 2 * (key.turns % 2) - 1;
+            let canon = *symmetries(&key.grid).iter().max().unwrap();
+            return sign * heuristic(&canon);
+        }
+        node.children
+            .into_iter()
+            .map(|c| -naive_negamax(c, max_depth))
+            .max()
+            .unwrap()
+    }
+
+    #[test]
+    fn negamax_sets_lower_bound_and_matches_exact() {
+        let key = NodeKey {
+            turns: 5,
+            grid: [[1, 2, 0, 0], [0, 1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]],
+        };
+        let max_depth = key.turns + 4;
+        let mut ai = Ai::new(4);
+        let val = ai.negamax(key, max_depth, -i32::MAX, i32::MAX);
+        assert_eq!(val, naive_negamax(key, max_depth));
+        let (_, root_node) = ai.key_to_node(key);
+        assert_eq!(root_node.lower_bound, val);
+        assert_eq!(root_node.upper_bound, val);
     }
 }
